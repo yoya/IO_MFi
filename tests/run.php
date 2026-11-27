@@ -133,5 +133,30 @@ check('OffsetToTrack 3', 'tracks:1', $stdout);
 list($status, $stdout, $stderr) = parseMFi('XXXX'.substr($basic, 4));
 check('not melo', 'Exception: Identifer(XXXX) is not melo', $stdout);
 
+/*
+ * Composer install: IO_Bit from vendor/autoload.php, repo not on include_path
+ */
+$proj = sys_get_temp_dir().'/iomfi_'.getmypid();
+@mkdir($proj.'/vendor', 0777, true);
+$bitdir = dirname(dirname(stream_resolve_include_path('IO/Bit.php')));
+file_put_contents($proj.'/vendor/autoload.php', '<?php
+spl_autoload_register(function ($class) {
+    foreach ('.var_export(array($bitdir, $root), true).' as $dir) {
+        $file = $dir."/".str_replace("_", "/", $class).".php";
+        if (is_readable($file)) { require_once $file; return; }
+    }
+});
+');
+file_put_contents($proj.'/test.mld', $basic);
+list($status, $stdout, $stderr) = runPHP(array($root.'/sample/mfidump.php', 'test.mld'), '', '.', $proj);
+check('composer: sample exit status', 0, $status);
+check('composer: sample output', true, strpos($stdout, "Note: 27(C)") !== false);
+list($status, $stdout, $stderr) = runPHP(array('-r', 'require "vendor/autoload.php"; $m = new IO_MFi(); $m->parse(file_get_contents("test.mld")); echo count($m->tracks);'), '', '.', $proj);
+check('composer: autoload', '1', $stdout);
+unlink($proj.'/test.mld');
+unlink($proj.'/vendor/autoload.php');
+rmdir($proj.'/vendor');
+rmdir($proj);
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);
