@@ -170,7 +170,7 @@ class IO_MFi {
                             echo " ".$event['Data2'];
                         }
                         echo "\n";
-                        if ($event['StatusInfo'] < 0xF0) {
+                        if ($event['StatusInfo'] != 0xFF) {
                             // Basical Status
                             $status = $event['StatusInfo'];
                             $voice = $status >> 6;

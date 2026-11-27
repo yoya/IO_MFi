@@ -85,5 +85,12 @@ check('note table: 0x3E', true, strpos($stdout, "Note: 62(B)") !== false);
 check('note table: 0x3F', true, strpos($stdout, "Note: 63(n/a)") !== false);
 check('note table: 0x3C', true, strpos($stdout, "Note: 60(A)") !== false);
 
+/*
+ * dump decodes notes of voice 3 (status 0xC0-0xFE, only 0xFF is extended status)
+ */
+list($status, $stdout, $stderr) = dumpMFi($basic);
+check('voice 3 note 0x3E', true, strpos($stdout, "Voice: 3  Note: 62(B)  Length:48") !== false);
+check('extended status not decoded as note', 2, substr_count($stdout, "Voice: "));
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);
