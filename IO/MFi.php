@@ -69,6 +69,9 @@ class IO_MFi {
             case 'vers':
                 $data = $reader_di->getUI32BE($length);
                 break;
+            default: // unknown identifier
+                $data = $reader_di->getData($length);
+                break;
             }
             $info['Data'] = $data;
             $this->datainfos []= $info;

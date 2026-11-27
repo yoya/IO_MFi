@@ -103,5 +103,14 @@ check('minor 0: music data', true, strpos($stdout, "DataTypeMinor: 0 (music data
 list($status, $stdout, $stderr) = dumpMFi(mfi(array(), array($track), 1, 2));
 check('minor 2: partial', true, strpos($stdout, "DataTypeMinor: 2 (partial)") !== false);
 
+/*
+ * unknown data information chunk is skipped by its length
+ */
+list($status, $stdout, $stderr) = dumpMFi(mfi(array(info('supt', 'abcd'), info('titl', 'test')), array($track)));
+check('unknown info: no warnings', '', $stderr);
+check('unknown info: data', true, strpos($stdout, "[0] supt (len:4) Data: abcd\n") !== false);
+check('unknown info: next chunk', true, strpos($stdout, "[1] titl (len:4) Data: test\n") !== false);
+check('unknown info: track', true, strpos($stdout, "Note: 27(C)") !== false);
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);
