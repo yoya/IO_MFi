@@ -98,7 +98,7 @@ class IO_MFi {
                     $statusInfo2 = $reader_ev->getUI8();
                     $event['StatusInfo2'] = $statusInfo2;
                     switch($statusInfo2) {
-                      default;
+                      default:
                         $event['Data'] = $reader_ev->getUI8();
                         break;
                       case 0xF0:

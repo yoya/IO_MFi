@@ -1,0 +1,80 @@
+<?php
+/*
+ * regression tests (no dependency)
+ * usage: php tests/run.php
+ *   IO_Bit is loaded from vendor/ (composer install) or include_path.
+ */
+
+$root = dirname(dirname(__FILE__));
+if (is_readable($root.'/vendor/autoload.php')) {
+    require_once $root.'/vendor/autoload.php';
+}
+set_include_path($root.PATH_SEPARATOR.get_include_path());
+
+$failed = 0;
+$passed = 0;
+
+function check($name, $expect, $actual) {
+    global $failed, $passed;
+    if ($expect === $actual) {
+        $passed++;
+        return;
+    }
+    $failed++;
+    echo "FAIL: $name".PHP_EOL;
+    echo "  expect: ".var_export($expect, true).PHP_EOL;
+    echo "  actual: ".var_export($actual, true).PHP_EOL;
+}
+
+// synthetic MFi
+function info($id, $data) {
+    return $id.pack('n', strlen($data)).$data;
+}
+
+function trac($body) {
+    return "trac".pack('N', strlen($body)).$body;
+}
+
+function mfi($infos, $tracks, $major = 1, $minor = 1, $offsetDelta = 0) {
+    $di = implode('', $infos);
+    $body = pack('n', strlen($di) + 3 + $offsetDelta).chr($major).chr($minor).chr(count($tracks)).$di.implode('', $tracks);
+    return "melo".pack('N', strlen($body)).$body;
+}
+
+// run php in a child process (for warnings, exit status and STDOUT/STDERR)
+function runPHP($args, $stdin, $include_path = null, $cwd = null) {
+    global $root;
+    $cmd = array(PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'log_errors=0', '-d', 'error_reporting='.E_ALL,
+                 '-d', 'include_path='.(is_null($include_path) ? get_include_path() : $include_path));
+    $cmd = implode(' ', array_map('escapeshellarg', array_merge($cmd, $args)));
+    $proc = proc_open($cmd, array(array('pipe', 'r'), array('pipe', 'w'), array('pipe', 'w')), $pipes, is_null($cwd) ? $root : $cwd);
+    fwrite($pipes[0], $stdin);
+    fclose($pipes[0]);
+    $stdout = stream_get_contents($pipes[1]);
+    $stderr = stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    $status = proc_close($proc);
+    return array($status, $stdout, $stderr);
+}
+
+// parse and dump in a child process
+function dumpMFi($data) {
+    return runPHP(array('-r', 'require "IO/MFi.php"; $m = new IO_MFi(); $m->parse(stream_get_contents(STDIN)); $m->dump();'), $data);
+}
+
+// tempo, C (0x1B), rest of voice 3 with note B (0xFE), End of Track
+$track = trac("\x00\xFF\xC3\x78"."\x00\x1B\x30"."\x30\xFE\x30"."\x30\xFF\xDF\x00");
+$basic = mfi(array(info('titl', 'test'), info('sorc', "\x00")), array($track));
+
+/*
+ * loads and dumps without warnings (default: in a switch was "default;")
+ */
+list($status, $stdout, $stderr) = dumpMFi($basic);
+check('dump: exit status', 0, $status);
+check('dump: no warnings', '', $stderr);
+check('dump: title', true, strpos($stdout, "[0] titl (len:4) Data: test") !== false);
+check('dump: note C', true, strpos($stdout, "Voice: 0  Note: 27(C)  Length:48") !== false);
+
+echo "passed: $passed, failed: $failed".PHP_EOL;
+exit($failed ? 1 : 0);
