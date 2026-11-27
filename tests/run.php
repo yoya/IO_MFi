@@ -76,5 +76,14 @@ check('dump: no warnings', '', $stderr);
 check('dump: title', true, strpos($stdout, "[0] titl (len:4) Data: test") !== false);
 check('dump: note C', true, strpos($stdout, "Voice: 0  Note: 27(C)  Length:48") !== false);
 
+/*
+ * note table (0x3E is B, 0x3F is n/a)
+ */
+list($status, $stdout, $stderr) = dumpMFi(mfi(array(), array(trac("\x00\x3E\x30"."\x00\x3F\x30"."\x00\x3C\x30"."\x30\xFF\xDF\x00"))));
+check('note table: no warnings', '', $stderr);
+check('note table: 0x3E', true, strpos($stdout, "Note: 62(B)") !== false);
+check('note table: 0x3F', true, strpos($stdout, "Note: 63(n/a)") !== false);
+check('note table: 0x3C', true, strpos($stdout, "Note: 60(A)") !== false);
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);

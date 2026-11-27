@@ -16,7 +16,7 @@ class IO_MFi {
         'A', 'A+', 'B', 'C', 'C+', 'D', 'D+', 'E', 'F', 'F+', 'G', 'G+',
         'A', 'A+', 'B', 'C', 'C+', 'D', 'D+', 'E', 'F', 'F+', 'G', 'G+',
         'A', 'A+', 'B', 'C', 'C+', 'D', 'D+', 'E', 'F', 'F+', 'G', 'G+',
-        'A', 'A+', 'n/a'
+        'A', 'A+', 'B', 'n/a'
         );
     
     function parse($mfidata) {
