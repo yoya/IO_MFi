@@ -127,5 +127,11 @@ check('OffsetToTrack 2', 'Exception: OffsetToTrack(2) is less than 3', $stdout);
 list($status, $stdout, $stderr) = parseMFi(mfi(array(), array($track)));
 check('OffsetToTrack 3', 'tracks:1', $stdout);
 
+/*
+ * identifier check message
+ */
+list($status, $stdout, $stderr) = parseMFi('XXXX'.substr($basic, 4));
+check('not melo', 'Exception: Identifer(XXXX) is not melo', $stdout);
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);

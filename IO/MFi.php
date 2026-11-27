@@ -25,7 +25,7 @@ class IO_MFi {
         // Header Part
         $identifier = $reader->getData(4);
         if ($identifier != 'melo') {
-            throw new Exception('Identifer($identifier) is not melo');
+            throw new Exception("Identifer($identifier) is not melo");
         }
         $this->headers['Identifier'] = $identifier;
         $fileLength = $reader->getUI32BE();
