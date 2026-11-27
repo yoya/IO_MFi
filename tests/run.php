@@ -158,5 +158,18 @@ unlink($proj.'/vendor/autoload.php');
 rmdir($proj.'/vendor');
 rmdir($proj);
 
+/*
+ * mfidump.php: usage and parse errors
+ */
+list($status, $stdout, $stderr) = runPHP(array('sample/mfidump.php'), '');
+check('mfidump no argument: exit status', 1, $status);
+check('mfidump no argument: usage', 0, strpos($stderr, "Usage: php mfidump.php <mfi_file>"));
+$tmpfile = tempnam(sys_get_temp_dir(), 'iomfi');
+file_put_contents($tmpfile, 'XXXX'.substr($basic, 4));
+list($status, $stdout, $stderr) = runPHP(array('sample/mfidump.php', $tmpfile), '');
+unlink($tmpfile);
+check('mfidump not melo: exit status', 1, $status);
+check('mfidump not melo: message', "Identifer(XXXX) is not melo\n", $stderr);
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);
