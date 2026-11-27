@@ -1,0 +1,21 @@
+{
+    "name": "yoya/io_mfi",
+    "type": "library",
+    "description": "MFi (i-melody, .mld) parser library",
+    "keywords": ["mfi", "mld", "melody", "ringtone", "music"],
+    "homepage": "http://pwiki.awm.jp/~yoya/?MFi",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "yoya",
+            "email": "yoya@awm.jp"
+        }
+    ],
+    "require": {
+        "php": ">=5.6",
+        "yoya/io_bit": "^4.0"
+    },
+    "autoload": {
+        "psr-0": { "IO_MFi": "." }
+    }
+}
