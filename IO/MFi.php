@@ -132,13 +132,13 @@ class IO_MFi {
                 break;
               case 'DataTypeMinor':
                 switch ($value) {
-                  case 1:
+                  case 0:
                     echo " (music data)";
                     break;
-                  case 2:
+                  case 1:
                     echo " (whole)";
                     break;
-                  case 3:
+                  case 2:
                     echo " (partial)";
                     break;
                 }

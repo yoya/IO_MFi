@@ -92,5 +92,16 @@ list($status, $stdout, $stderr) = dumpMFi($basic);
 check('voice 3 note 0x3E', true, strpos($stdout, "Voice: 3  Note: 62(B)  Length:48") !== false);
 check('extended status not decoded as note', 2, substr_count($stdout, "Voice: "));
 
+/*
+ * DataTypeMinor labels (00h music data, 01h whole, 02h partial)
+ */
+list($status, $stdout, $stderr) = dumpMFi($basic);
+check('minor 1: whole', true, strpos($stdout, "DataTypeMinor: 1 (whole)") !== false);
+list($status, $stdout, $stderr) = dumpMFi(mfi(array(), array($track), 2, 0));
+check('major 2', true, strpos($stdout, "DataTypeMajor: 2 (music data MFi2)") !== false);
+check('minor 0: music data', true, strpos($stdout, "DataTypeMinor: 0 (music data)") !== false);
+list($status, $stdout, $stderr) = dumpMFi(mfi(array(), array($track), 1, 2));
+check('minor 2: partial', true, strpos($stdout, "DataTypeMinor: 2 (partial)") !== false);
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);
