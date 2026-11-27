@@ -128,3 +128,9 @@ IO_Bit は `vendor/` (composer install した場合) か include_path から読�
 # More detail
 
 - https://github.com/yoya/IO_MFi/wiki
+
+## IO_Bit の利用箇所
+
+ヘッダやチャンクの長さの読み込みに `getUI16BE()` や `getUI32BE()` を使います。
+
+[IO_Bit Wiki](https://github.com/yoya/IO_Bit/wiki)
