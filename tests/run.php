@@ -63,6 +63,11 @@ function dumpMFi($data) {
     return runPHP(array('-r', 'require "IO/MFi.php"; $m = new IO_MFi(); $m->parse(stream_get_contents(STDIN)); $m->dump();'), $data);
 }
 
+// parse in a child process, print the exception message or the number of tracks
+function parseMFi($data) {
+    return runPHP(array('-r', 'require "IO/MFi.php"; $m = new IO_MFi(); try { $m->parse(stream_get_contents(STDIN)); echo "tracks:".count($m->tracks); } catch (Exception $e) { echo "Exception: ".$e->getMessage(); }'), $data);
+}
+
 // tempo, C (0x1B), rest of voice 3 with note B (0xFE), End of Track
 $track = trac("\x00\xFF\xC3\x78"."\x00\x1B\x30"."\x30\xFE\x30"."\x30\xFF\xDF\x00");
 $basic = mfi(array(info('titl', 'test'), info('sorc', "\x00")), array($track));
@@ -111,6 +116,16 @@ check('unknown info: no warnings', '', $stderr);
 check('unknown info: data', true, strpos($stdout, "[0] supt (len:4) Data: abcd\n") !== false);
 check('unknown info: next chunk', true, strpos($stdout, "[1] titl (len:4) Data: test\n") !== false);
 check('unknown info: track', true, strpos($stdout, "Note: 27(C)") !== false);
+
+/*
+ * OffsetToTrack less than 3 (the type and track count bytes) is rejected
+ */
+list($status, $stdout, $stderr) = parseMFi(mfi(array(info('titl', 'test')), array($track), 1, 1, -13));
+check('OffsetToTrack 0', 'Exception: OffsetToTrack(0) is less than 3', $stdout);
+list($status, $stdout, $stderr) = parseMFi(mfi(array(), array($track), 1, 1, -1));
+check('OffsetToTrack 2', 'Exception: OffsetToTrack(2) is less than 3', $stdout);
+list($status, $stdout, $stderr) = parseMFi(mfi(array(), array($track)));
+check('OffsetToTrack 3', 'tracks:1', $stdout);
 
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);

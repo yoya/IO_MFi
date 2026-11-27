@@ -35,6 +35,9 @@ class IO_MFi {
         }
         $this->headers['FileLength'] = $fileLength;
         $offsetToTrack = $reader->getUI16BE();
+        if ($offsetToTrack < 3) {
+            throw new Exception("OffsetToTrack($offsetToTrack) is less than 3");
+        }
         $this->headers['OffsetToTrack'] = $offsetToTrack;
         $this->headers['DataTypeMajor'] = $reader->getUI8();
         $this->headers['DataTypeMinor'] = $reader->getUI8();
