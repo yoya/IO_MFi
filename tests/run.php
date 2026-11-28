@@ -171,5 +171,129 @@ unlink($tmpfile);
 check('mfidump not melo: exit status', 1, $status);
 check('mfidump not melo: message', "Identifer(XXXX) is not melo\n", $stderr);
 
+/*
+ * test data (tests/data/make.php): values from the MFi spec / the generator
+ */
+$datadir = $root.'/tests/data';
+require_once 'IO/MFi.php';
+$errors = array();
+set_error_handler(function ($errno, $errstr) {
+    global $errors;
+    $errors[] = $errstr;
+    return true;
+});
+function infoOf($mfi) {
+    return array_map(function ($i) { return array($i['Identifer'], $i['Length'], $i['Data']); }, $mfi->datainfos);
+}
+
+// mfi1.mld
+$data = file_get_contents("$datadir/mfi1.mld");
+$mfi = new IO_MFi();
+$mfi->parse($data);
+check('mfi1: warnings', array(), $errors);
+check('mfi1: header', array('Identifier' => 'melo', 'FileLength' => strlen($data) - 8, 'OffsetToTrack' => 3 + 83,
+                            'DataTypeMajor' => 1, 'DataTypeMinor' => 1, 'NumberOfTrack' => 2), $mfi->headers);
+check('mfi1: data information', array(array('titl', 9, 'Test Song'), array('sorc', 1, 1), array('vers', 4, 0x30333030),
+                                      array('date', 8, '20261128'), array('copy', 4, 'yoya'), array('prot', 4, 'none'),
+                                      array('exst', 2, 2), array('supt', 3, 'odd')), infoOf($mfi));
+check('mfi1: tracks', array(array('trac', 28, 7), array('trac', 10, 3)),
+      array_map(function ($t) { return array($t['Identifer'], $t['Length'], count($t['Events'])); }, $mfi->tracks));
+$ev = $mfi->tracks[0]['Events'];
+check('mfi1: tempo', array('DeltaTime' => 0, 'StatusInfo' => 0xFF, 'StatusInfo2' => 0xC3, 'Data' => 0x78), $ev[0]);
+check('mfi1: note voice 0', array('DeltaTime' => 0, 'StatusInfo' => 0x1B, 'Data' => 0x30), $ev[1]);
+check('mfi1: note voice 1-3', array(array(0x30, 0x5D, 0x18), array(0x18, 0x9F, 0x18), array(0x18, 0xFE, 0x60)),
+      array_map(function ($e) { return array($e['DeltaTime'], $e['StatusInfo'], $e['Data']); }, array_slice($ev, 2, 3)));
+check('mfi1: extended F0', array('DeltaTime' => 0, 'StatusInfo' => 0xFF, 'StatusInfo2' => 0xF0, 'Length' => 3, 'Data' => "\x01\x02\x03"), $ev[5]);
+check('mfi1: end of track', array('DeltaTime' => 0x60, 'StatusInfo' => 0xFF, 'StatusInfo2' => 0xDF, 'Data' => 0), $ev[6]);
+$ev = $mfi->tracks[1]['Events'];
+check('mfi1: track 1', array(array(0, 0x00, 0x10), array(0x10, 0x3F, 0x10), array(0x10, 0xFF, 0)),
+      array_map(function ($e) { return array($e['DeltaTime'], $e['StatusInfo'], $e['Data']); }, $ev));
+check('mfi1: no second data byte without note info', false, isset($ev[0]['Data2']));
+
+// mfi2.mld: note info 1, every note has Data2
+$data = file_get_contents("$datadir/mfi2.mld");
+$mfi = new IO_MFi();
+$mfi->parse($data);
+check('mfi2: warnings', array(), $errors);
+check('mfi2: header', array('Identifier' => 'melo', 'FileLength' => strlen($data) - 8, 'OffsetToTrack' => 3 + 25,
+                            'DataTypeMajor' => 2, 'DataTypeMinor' => 0, 'NumberOfTrack' => 1), $mfi->headers);
+check('mfi2: data information', array(array('titl', 4, 'MFi2'), array('note', 2, 1), array('sorc', 1, 0)), infoOf($mfi));
+$ev = $mfi->tracks[0]['Events'];
+check('mfi2: event count', 6, count($ev));
+check('mfi2: notes with Data2', array(array(0, 0x1B, 0x30, 0xFD), array(0x30, 0x5B, 0x30, 0x82)),
+      array_map(function ($e) { return array($e['DeltaTime'], $e['StatusInfo'], $e['Data'], $e['Data2']); }, array_slice($ev, 0, 2)));
+check('mfi2: extended F1 empty', array('DeltaTime' => 0, 'StatusInfo' => 0xFF, 'StatusInfo2' => 0xF1, 'Length' => 0, 'Data' => ''), $ev[2]);
+check('mfi2: extended FF', array('DeltaTime' => 0, 'StatusInfo' => 0xFF, 'StatusInfo2' => 0xFF, 'Length' => 2, 'Data' => "\xAA\xBB"), $ev[3]);
+check('mfi2: extended B0 (no Data2)', array('DeltaTime' => 0, 'StatusInfo' => 0xFF, 'StatusInfo2' => 0xB0, 'Data' => 5), $ev[4]);
+check('mfi2: end of track', array('DeltaTime' => 0x30, 'StatusInfo' => 0xFF, 'StatusInfo2' => 0xDF, 'Data' => 0), $ev[5]);
+
+// dump and sample/mfidump.php
+foreach (array('mfi1.mld', 'mfi2.mld') as $name) {
+    list($status, $stdout, $stderr) = runPHP(array('sample/mfidump.php', "$datadir/$name"), '');
+    check("mfidump $name: exit status", 0, $status);
+    check("mfidump $name: no warnings", '', $stderr);
+    check("mfidump $name: header", 0, strpos($stdout, "Header Part:\n  Identifier: melo\n"));
+    $out[$name] = $stdout;
+}
+check('dump mfi1: minor whole', true, strpos($out['mfi1.mld'], "DataTypeMinor: 1 (whole)\n") !== false);
+check('dump mfi1: unknown info', true, strpos($out['mfi1.mld'], "  [7] supt (len:3) Data: odd\n") !== false);
+check('dump mfi1: notes C D E B', array(true, true, true, true),
+      array(strpos($out['mfi1.mld'], "Voice: 0  Note: 27(C)  Length:48\n") !== false,
+            strpos($out['mfi1.mld'], "Voice: 1  Note: 29(D)  Length:24\n") !== false,
+            strpos($out['mfi1.mld'], "Voice: 2  Note: 31(E)  Length:24\n") !== false,
+            strpos($out['mfi1.mld'], "Voice: 3  Note: 62(B)  Length:96\n") !== false));
+check('dump mfi1: note A and n/a', true, strpos($out['mfi1.mld'], "Note: 0(A)") !== false && strpos($out['mfi1.mld'], "Note: 63(n/a)") !== false);
+check('dump mfi1: decoded notes', 6, substr_count($out['mfi1.mld'], "Voice: "));
+check('dump mfi2: major', true, strpos($out['mfi2.mld'], "DataTypeMajor: 2 (music data MFi2)\n") !== false);
+check('dump mfi2: velocity and octave shift', true, strpos($out['mfi2.mld'], "Velocity: 63  OctaveShift: 1\n") !== false
+                                                 && strpos($out['mfi2.mld'], "Velocity: 32  OctaveShift: 2\n") !== false);
+check('dump mfi2: Data2', true, strpos($out['mfi2.mld'], "StatusInfo: 27  Data: 48 253\n") !== false);
+$errors = array();
+ob_start();
+$mfi->dump();
+ob_end_clean();
+check('dump in process: warnings', array(), $errors);
+
+// broken input: an exception, no hang, no warning
+set_time_limit(10);
+foreach (array('truncated.mld' => 'FileLength(142) is not real FileLength(40) - 8',
+               'truncated_track.mld' => null, 'bad_offset.mld' => null) as $name => $message) {
+    $errors = array();
+    $mfi = new IO_MFi();
+    try {
+        $mfi->parse(file_get_contents("$datadir/$name"));
+        $e = null;
+    } catch (Exception $e) {
+    }
+    check("$name: exception", true, $e instanceof Exception);
+    if ($message !== null) {
+        check("$name: message", $message, $e->getMessage());
+    }
+    check("$name: warnings", array(), $errors);
+    list($status, $stdout, $stderr) = runPHP(array('sample/mfidump.php', "$datadir/$name"), '');
+    check("mfidump $name: exit status", 1, $status);
+}
+// every prefix of mfi1.mld with FileLength fixed up: no warning; a prefix
+// ending inside a track (its Length unchanged) throws
+$data = file_get_contents("$datadir/mfi1.mld");
+$track1 = 8 + 2 + 3 + 83 + 8 + 28;   // offset of the second trac chunk
+$errors = array();
+$notThrown = array();
+for ($n = 8; $n < strlen($data); $n++) {
+    $d = substr($data, 0, 4).pack('N', $n - 8).substr($data, 8, $n - 8);
+    $mfi = new IO_MFi();
+    try {
+        $mfi->parse($d);
+        if (($n > 8 + 2 + 3 + 83 + 8 && $n < $track1) || ($n > $track1 + 8)) {
+            $notThrown[] = $n;
+        }
+    } catch (Exception $e) {
+    }
+}
+check('mfi1 prefixes: warnings', array(), $errors);
+check('mfi1 prefixes inside a track: exception', array(), $notThrown);
+set_time_limit(0);
+restore_error_handler();
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);
