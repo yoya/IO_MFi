@@ -295,5 +295,36 @@ check('mfi1 prefixes inside a track: exception', array(), $notThrown);
 set_time_limit(0);
 restore_error_handler();
 
+/*
+ * dump -h: hexdump of the file header, every data information entry,
+ * every track header and every event
+ */
+$hexhead = "             0  1  2  3  4  5  6  7   8  9  a  b  c  d  e  f  0123456789abcdef\n";
+list($status, $plain, $stderr) = runPHP(array('sample/mfidump.php', "$datadir/mfi1.mld"), '');
+list($status, $withf, $stderr) = runPHP(array('sample/mfidump.php', '-f', "$datadir/mfi1.mld"), '');
+check('mfidump -f: same as positional', $plain, $withf);
+check('mfidump without -h: no hexdump', false, strpos($plain, $hexhead));
+list($status, $stdin, $stderr) = runPHP(array('sample/mfidump.php', '-f', '-'), file_get_contents("$datadir/mfi1.mld"));
+check('mfidump -f -: stdin', $plain, $stdin);
+list($status, $hex, $stderr) = runPHP(array('sample/mfidump.php', '-f', "$datadir/mfi1.mld", '-h'), '');
+check('mfidump -h: exit status', 0, $status);
+check('mfidump -h: no warnings', '', $stderr);
+check('mfidump -h: hexdump count', 1 + 8 + 2 + 10, substr_count($hex, $hexhead));
+check('mfidump -h: header bytes', true, strpos($hex, "  NumberOfTrack: 2\n".$hexhead."0x00000000  6d 65 6c 6f ") !== false);
+check('mfidump -h: track header bytes', true, strpos($hex, "    Length: 10\n".$hexhead) !== false);
+check('mfidump -h: without hexdump lines equals plain dump', $plain,
+      preg_replace('/^(             0  1  2 .*|0x[0-9a-f]{8} .*)\n/m', '', $hex));
+list($status, $hex, $stderr) = runPHP(array('sample/mfidump.php', '-h', "$datadir/mfi2.mld"), '');
+check('mfidump -h positional', 1 + 3 + 1 + 6, substr_count($hex, $hexhead));
+$mfi = new IO_MFi();
+$mfi->parse(file_get_contents("$datadir/mfi2.mld"));
+ob_start();
+$mfi->dump(array('hexdump' => true));
+$hex = ob_get_clean();
+check('dump(hexdump): event bytes', true, strpos($hex, "      [3]  DeltaTime: 0  StatusInfo: 255  255  Data: \xAA\xBB\n".$hexhead) !== false);
+ob_start();
+$mfi->dump();
+check('dump(): no hexdump', false, strpos(ob_get_clean(), $hexhead));
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);

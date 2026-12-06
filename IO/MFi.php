@@ -14,6 +14,15 @@ class IO_MFi {
     var $headers = array();
     var $datainfos = array();
     var $tracks = array(); // or into datainfo ? what?
+    // layout of the input, for dump -h and build (not part of the parse result arrays)
+    var $_bitio = null;          // IO_Bit of the whole input
+    var $_headerSize = 13;
+    var $_datainfoRanges = array(); // [idx] => array(offset, length)
+    var $_datainfoRest = '';     // bytes after the last data information entry (skipped by parse)
+    var $_trackRanges = array(); // [idx] => array(offset, length) of the track header (8 bytes)
+    var $_eventRanges = array(); // [track idx][event idx] => array(offset, length)
+    var $_trackRest = array();   // [track idx] => bytes after the last event (skipped by parse)
+    var $_trailing = '';         // bytes after the last track (skipped by parse)
     var $noteTable = Array(
         'A', 'A+', 'B', 'C', 'C+', 'D', 'D+', 'E', 'F', 'F+', 'G', 'G+',
         'A', 'A+', 'B', 'C', 'C+', 'D', 'D+', 'E', 'F', 'F+', 'G', 'G+',
@@ -26,6 +35,7 @@ class IO_MFi {
     function parse($mfidata) {
         $reader = new IO_Bit();
         $reader->input($mfidata);
+        $this->_bitio = $reader;
         // Header Part
         $identifier = $reader->getData(4);
         if ($identifier != 'melo') {
@@ -48,9 +58,12 @@ class IO_MFi {
         $this->headers['NumberOfTrack'] = $reader->getUI8();
         // Data Information Part
         $reader_di = new IO_Bit();
-        $reader_di->input($reader->getData($offsetToTrack - 3));
+        $diOffset = 13;
+        $diBody = $reader->getData($offsetToTrack - 3);
+        $reader_di->input($diBody);
         $note_message_length_info = 0;
         while ($reader_di->hasNextData(6)) {
+            list($infoOffset) = $reader_di->getOffset();
             $info = array();
             $identifer = $reader_di->getData(4);
             $length = $reader_di->getUI16BE();
@@ -82,17 +95,27 @@ class IO_MFi {
             }
             $info['Data'] = $data;
             $this->datainfos []= $info;
+            list($infoEnd) = $reader_di->getOffset();
+            $this->_datainfoRanges[count($this->datainfos) - 1] = array($diOffset + $infoOffset, $infoEnd - $infoOffset);
         }
+        list($infoEnd) = $reader_di->getOffset();
+        $this->_datainfoRest = (string) substr($diBody, $infoEnd);
         // Track Part
         while ($reader->hasNextData(8)) {
+            $trackIdx = count($this->tracks);
+            list($trackOffset) = $reader->getOffset();
+            $this->_trackRanges[$trackIdx] = array($trackOffset, 8);
+            $this->_eventRanges[$trackIdx] = array();
             $track = array();
             $track['Identifer'] = $reader->getData(4);
             $length = $reader->getUI32BE();
             $track['Length'] = $length;
             $reader_ev = new IO_Bit();
-            $reader_ev->input($reader->getData($length));
+            $trackBody = $reader->getData($length);
+            $reader_ev->input($trackBody);
             $track['Events'] = array();
             while ($reader_ev->hasNextData(3)) {
+                list($eventOffset) = $reader_ev->getOffset();
                 $event = array();
                 $event['DeltaTime'] = $reader_ev->getUI8();
                 $statusInfo = $reader_ev->getUI8();
@@ -121,11 +144,18 @@ class IO_MFi {
                     }
                 }
                 $track['Events'][] = $event;
+                list($eventEnd) = $reader_ev->getOffset();
+                $this->_eventRanges[$trackIdx][] = array($trackOffset + 8 + $eventOffset, $eventEnd - $eventOffset);
             }
+            list($eventEnd) = $reader_ev->getOffset();
+            $this->_trackRest[$trackIdx] = (string) substr($trackBody, $eventEnd);
             $this->tracks []= $track;
         }
+        list($trackEnd) = $reader->getOffset();
+        $this->_trailing = (string) substr($mfidata, $trackEnd);
     }
-    function dump() {
+    function dump($opts = array()) {
+        $hexdump = ! empty($opts['hexdump']);
         echo "Header Part:\n";
         foreach ($this->headers as $key => $value) {
             echo "  $key: $value";
@@ -156,9 +186,15 @@ class IO_MFi {
             }
             echo "\n";
         }
+        if ($hexdump) {
+            $this->hexdumpRange(array(0, $this->_headerSize));
+        }
         echo "Data Information Part:\n";
         foreach ($this->datainfos as $idx => $datainfo) {
             echo "  [$idx] ".$datainfo['Identifer']." (len:".$datainfo['Length'].") Data: ".$datainfo['Data']."\n";
+            if ($hexdump && isset($this->_datainfoRanges[$idx])) {
+                $this->hexdumpRange($this->_datainfoRanges[$idx]);
+            }
         }
         echo "Track Part\n";
         foreach ($this->tracks as $track_idx => $track) {
@@ -167,6 +203,9 @@ class IO_MFi {
                 if ($key !== 'Events') {
                     echo "    $key: $value\n";
                 } else {
+                    if ($hexdump && isset($this->_trackRanges[$track_idx])) {
+                        $this->hexdumpRange($this->_trackRanges[$track_idx]);
+                    }
                     echo "    Event:\n";
                     foreach ($track[$key] as $event_idx => $event) {
                         echo "      [$event_idx]";
@@ -197,9 +236,15 @@ class IO_MFi {
                         } else {
                             // Extended Status
                         }
+                        if ($hexdump && isset($this->_eventRanges[$track_idx][$event_idx])) {
+                            $this->hexdumpRange($this->_eventRanges[$track_idx][$event_idx]);
+                        }
                     }
                 }
             }
         }
+    }
+    function hexdumpRange($range) {
+        $this->_bitio->hexdump($range[0], $range[1]);
     }
 }
