@@ -326,5 +326,48 @@ ob_start();
 $mfi->dump();
 check('dump(): no hexdump', false, strpos(ob_get_clean(), $hexhead));
 
+/*
+ * build: round trip, recomputed lengths, skipped bytes kept
+ */
+foreach (array('mfi1.mld', 'mfi2.mld') as $name) {
+    $data = file_get_contents("$datadir/$name");
+    $mfi = new IO_MFi();
+    $mfi->parse($data);
+    check("build $name: round trip", bin2hex($data), bin2hex($mfi->build()));
+}
+// bytes parse skips: after the last info (< 6), after the last event (< 3), after the last track (< 8)
+$di = info('titl', 'test')."\x01\x02";
+$body = pack('n', strlen($di) + 3)."\x01\x01\x01".$di.trac("\x00\x1B\x30"."\xAA\xBB")."trailer";
+$odd = "melo".pack('N', strlen($body)).$body;
+$mfi = new IO_MFi();
+$mfi->parse($odd);
+check('build skipped bytes: parsed', array(1, 1), array(count($mfi->datainfos), count($mfi->tracks[0]['Events'])));
+check('build skipped bytes: round trip', bin2hex($odd), bin2hex($mfi->build()));
+// edit then build
+$mfi = new IO_MFi();
+$mfi->parse(file_get_contents("$datadir/mfi1.mld"));
+$mfi->datainfos[0]['Data'] = 'A Longer Title';
+$mfi->tracks[0]['Events'][5]['Data'] = "\x01\x02\x03\x04\x05";
+$mfi->tracks[1]['Events'][] = array('DeltaTime' => 0, 'StatusInfo' => 0x1B, 'Data' => 0x10);
+$built = $mfi->build();
+$re = new IO_MFi();
+$re->parse($built);
+check('build edited: header', array(strlen($built) - 8, 3 + 83 + 5), array($re->headers['FileLength'], $re->headers['OffsetToTrack']));
+check('build edited: info', array('titl', 14, 'A Longer Title'), array($re->datainfos[0]['Identifer'], $re->datainfos[0]['Length'], $re->datainfos[0]['Data']));
+check('build edited: track lengths', array(28 + 2, 10 + 3), array($re->tracks[0]['Length'], $re->tracks[1]['Length']));
+check('build edited: extended length', array(5, "\x01\x02\x03\x04\x05"), array($re->tracks[0]['Events'][5]['Length'], $re->tracks[0]['Events'][5]['Data']));
+check('build edited: rebuild', bin2hex($built), bin2hex($re->build()));
+// what build cannot write: an exception
+$mfi = new IO_MFi();
+$mfi->parse(file_get_contents("$datadir/mfi2.mld"));
+unset($mfi->tracks[0]['Events'][0]['Data2']);
+try { $mfi->build(); $msg = null; } catch (Exception $e) { $msg = $e->getMessage(); }
+check('build: Data2 missing', 'track[0] event[0]: Data2 is required (note info is 1)', $msg);
+$mfi = new IO_MFi();
+$mfi->parse(file_get_contents("$datadir/mfi1.mld"));
+$mfi->tracks[0]['Events'][1]['Data'] = 256;
+try { $mfi->build(); $msg = null; } catch (Exception $e) { $msg = $e->getMessage(); }
+check('build: out of range', 'track[0] event[1] Data: 256 is not an integer in 0..255', $msg);
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);

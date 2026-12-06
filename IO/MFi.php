@@ -247,4 +247,123 @@ class IO_MFi {
     function hexdumpRange($range) {
         $this->_bitio->hexdump($range[0], $range[1]);
     }
+    /*
+     * build: write the parsed arrays back to a binary string.
+     *   FileLength, OffsetToTrack, the Length of variable size data
+     *   information entries, track Length and extended event Length are
+     *   recomputed. Bytes the parser skipped (after the last data
+     *   information entry, after the last event of a track, after the
+     *   last track) are written back as they were read.
+     */
+    function build($opts = array()) {
+        $di = new IO_Bit();
+        $noteInfo = 0;
+        foreach ($this->datainfos as $idx => $info) {
+            $id = $info['Identifer'];
+            $data = $info['Data'];
+            $this->checkId($id, "datainfo[$idx]");
+            $di->putData($id);
+            switch ($id) {
+              case 'sorc':
+                // fixed size: parse reads 1 byte whatever the Length says
+                $di->putUI16BE($this->checkInt($info['Length'], 0xFFFF, "datainfo[$idx] Length"));
+                $di->putUI8($this->checkInt($data, 0xFF, "datainfo[$idx] sorc"));
+                break;
+              case 'note':
+              case 'exst':
+                $di->putUI16BE($this->checkInt($info['Length'], 0xFFFF, "datainfo[$idx] Length"));
+                $di->putUI16BE($this->checkInt($data, 0xFFFF, "datainfo[$idx] $id"));
+                if ($id == 'note') {
+                    $noteInfo = $data;
+                }
+                break;
+              case 'vers':
+                $di->putUI16BE($this->checkInt($info['Length'], 0xFFFF, "datainfo[$idx] Length"));
+                $di->putUI32BE($this->checkInt($data, 0xFFFFFFFF, "datainfo[$idx] vers"));
+                break;
+              default:
+                $data = (string) $data;
+                $di->putUI16BE($this->checkInt(strlen($data), 0xFFFF, "datainfo[$idx] $id length"));
+                $di->putData($data);
+                break;
+            }
+        }
+        $di->putData($this->_datainfoRest);
+        $diData = $di->output();
+
+        $tr = new IO_Bit();
+        foreach ($this->tracks as $tidx => $track) {
+            $ev = new IO_Bit();
+            foreach ($track['Events'] as $eidx => $event) {
+                $where = "track[$tidx] event[$eidx]";
+                $ev->putUI8($this->checkInt($event['DeltaTime'], 0xFF, "$where DeltaTime"));
+                $status = $this->checkInt($event['StatusInfo'], 0xFF, "$where StatusInfo");
+                $ev->putUI8($status);
+                if ($status != 0xFF) {
+                    $ev->putUI8($this->checkInt($event['Data'], 0xFF, "$where Data"));
+                    if ($noteInfo == 1) {
+                        if (! isset($event['Data2'])) {
+                            throw new Exception("$where: Data2 is required (note info is 1)");
+                        }
+                        $ev->putUI8($this->checkInt($event['Data2'], 0xFF, "$where Data2"));
+                    } else if (isset($event['Data2'])) {
+                        throw new Exception("$where: Data2 is not allowed (note info is not 1)");
+                    }
+                    continue;
+                }
+                $status2 = $this->checkInt($event['StatusInfo2'], 0xFF, "$where StatusInfo2");
+                $ev->putUI8($status2);
+                switch ($status2) {
+                  case 0xF0:
+                  case 0xF1:
+                  case 0xFF:
+                    $data = (string) $event['Data'];
+                    $ev->putUI16BE($this->checkInt(strlen($data), 0xFFFF, "$where Data length"));
+                    $ev->putData($data);
+                    break;
+                  default:
+                    $ev->putUI8($this->checkInt($event['Data'], 0xFF, "$where Data"));
+                    break;
+                }
+            }
+            if (isset($this->_trackRest[$tidx])) {
+                $ev->putData($this->_trackRest[$tidx]);
+            }
+            $evData = $ev->output();
+            $this->checkId($track['Identifer'], "track[$tidx]");
+            $tr->putData($track['Identifer']);
+            $tr->putUI32BE(strlen($evData));
+            $tr->putData($evData);
+        }
+        $tr->putData($this->_trailing);
+        $trData = $tr->output();
+
+        $h = $this->headers;
+        $body = new IO_Bit();
+        $body->putUI16BE($this->checkInt(3 + strlen($diData), 0xFFFF, "OffsetToTrack"));
+        $body->putUI8($this->checkInt($h['DataTypeMajor'], 0xFF, "DataTypeMajor"));
+        $body->putUI8($this->checkInt($h['DataTypeMinor'], 0xFF, "DataTypeMinor"));
+        $body->putUI8($this->checkInt($h['NumberOfTrack'], 0xFF, "NumberOfTrack"));
+        $body->putData($diData);
+        $body->putData($trData);
+        $bodyData = $body->output();
+
+        $this->checkId($h['Identifier'], "header");
+        $writer = new IO_Bit();
+        $writer->putData($h['Identifier']);
+        $writer->putUI32BE(strlen($bodyData));
+        $writer->putData($bodyData);
+        return $writer->output();
+    }
+    function checkId($id, $where) {
+        if (! is_string($id) || strlen($id) != 4) {
+            throw new Exception("$where: identifier must be 4 bytes");
+        }
+    }
+    function checkInt($value, $max, $where) {
+        if (! is_int($value) || $value < 0 || $value > $max) {
+            throw new Exception("$where: ".var_export($value, true)." is not an integer in 0..$max");
+        }
+        return $value;
+    }
 }
