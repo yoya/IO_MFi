@@ -369,5 +369,21 @@ $mfi->tracks[0]['Events'][1]['Data'] = 256;
 try { $mfi->build(); $msg = null; } catch (Exception $e) { $msg = $e->getMessage(); }
 check('build: out of range', 'track[0] event[1] Data: 256 is not an integer in 0..255', $msg);
 
+/*
+ * sample/mfirebuild.php
+ */
+list($status, $stdout, $stderr) = runPHP(array('sample/mfirebuild.php', '-f', "$datadir/mfi1.mld"), '');
+check('mfirebuild: exit status', 0, $status);
+check('mfirebuild: output', bin2hex(file_get_contents("$datadir/mfi1.mld")), bin2hex($stdout));
+list($status, $stdout, $stderr) = runPHP(array('sample/mfirebuild.php', '-f', '-'), $odd);
+check('mfirebuild -f -', bin2hex($odd), bin2hex($stdout));
+list($status, $stdout, $stderr) = runPHP(array('sample/mfirebuild.php'), '');
+check('mfirebuild no -f: exit status', 1, $status);
+check('mfirebuild no -f: usage', 0, strpos($stderr, "Usage: php mfirebuild.php -f <mfi_file>"));
+list($status, $stdout, $stderr) = runPHP(array('sample/mfirebuild.php', '-f', "$datadir/truncated.mld"), '');
+check('mfirebuild broken: exit status', 1, $status);
+check('mfirebuild broken: message', "FileLength(142) is not real FileLength(40) - 8\n", $stderr);
+check('mfirebuild broken: no output', '', $stdout);
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);
