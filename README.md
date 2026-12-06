@@ -4,8 +4,7 @@ IO_MFi
 English version: [README.en.md](README.en.md)
 
 MFi (NTT ドコモの i モードの着信メロディ、拡張子 .mld) を読む為の PHP ライブラリです。IO_Bit が必要です。
-ファイルヘッダ部、データインフォメーション部、トラック部のイベント列を配列に読み込み (parse)、ダンプし (dump) ます。
-書き出し (build) はありません。初期の試作です。
+ファイルヘッダ部、データインフォメーション部、トラック部のイベント列を配列に読み込み (parse)、ダンプし (dump)、バイナリに書き戻し (build) ます。初期の試作です。
 利用に制限はかけません。コピーも改変もご自由にどうぞ。MIT ライセンスにしました。
 自分の環境だと動かないとか、機能が欲しいとかいった要望があれば連絡下さい。
 
@@ -53,6 +52,18 @@ Track Part
       [6]  DeltaTime: 48  StatusInfo: 255  223  Data: 0
 ```
 
+  `-f <file>` でもファイルを指定できます (`-f -` で標準入力)。`-h` を付けると、ファイルヘッダ、データインフォメーションの各エントリ、各トラックのヘッダ (識別子と長さの 8 バイト)、各イベントのバイト列を 16 進ダンプで添えます。
+
+```
+% php vendor/yoya/io_mfi/sample/mfidump.php -f test.mld -h
+```
+
+- mfirebuild.php (parse して build し直したものを標準出力に出す)
+
+```
+% php vendor/yoya/io_mfi/sample/mfirebuild.php -f test.mld > out.mld
+```
+
 - PHP から使う例 (ノートの時刻・ボイス・音名・長さを並べる)
 
 ```php
@@ -87,8 +98,8 @@ time:96 voice:0 note:E length:48
 
 | クラス | 役割 |
 |---|---|
-| `IO_MFi` | MFi 全体。`parse()` と `dump()` |
-| `IO_Bit` (別パッケージ) | バイト・ビット単位の読み込み |
+| `IO_MFi` | MFi 全体。`parse()`、`dump()`、`build()` |
+| `IO_Bit` (別パッケージ) | バイト・ビット単位の読み書き |
 
 - `parse()` の結果は配列のプロパティに入ります。
   - `headers`: ファイルヘッダ部 (`Identifier`, `FileLength`, `OffsetToTrack`, `DataTypeMajor`, `DataTypeMinor`, `NumberOfTrack`)
@@ -100,12 +111,19 @@ time:96 voice:0 note:E length:48
   - `StatusInfo` が 0xFF 以外はノートメッセージです。上位 2 ビットがボイス、下位 6 ビットが音程 (0x00 が A、0x1B が真ん中の C、0x3E が B)。`Data` が音の長さです。
   - データインフォメーションの `note` が 1 のとき (MFi2) は、`Data2` (上位 6 ビットが音の強さ、下位 2 ビットがオクターブシフト) も読みます。
   - 0xFF は拡張ステータスです。`StatusInfo2` に種類が入り、0xF0, 0xF1, 0xFF は 2 バイトの長さと中身 (`Length`, `Data`)、それ以外は 1 バイトの `Data` です。
+- `dump($opts)` は `$opts['hexdump']` が真のとき、要素ごとに元の入力のバイト列を 16 進ダンプします。
+- `build()` は配列からバイナリを文字列で返します。
+  - `FileLength`、`OffsetToTrack`、トラックの `Length`、拡張ステータス 0xF0, 0xF1, 0xFF の `Length`、可変長のデータインフォメーション (`titl` など、知らない識別子も) の `Length` は、書いた中身から計算し直します。
+  - 決まった長さの識別子 (`sorc`, `note`, `exst`, `vers`) は決まった長さで `Data` を書き、`Length` は読んだ値のまま書きます (parse もこの `Length` を見ないため)。
+  - `NumberOfTrack` は読んだ値のまま書きます。
+  - parse が読み飛ばしたバイト (最後のデータインフォメーションの後の 6 バイト未満、トラックの最後のイベントの後の 3 バイト未満、最後のトラックの後の 8 バイト未満) は、元のまま書き戻します。
+  - ノートイベントの `Data2` は、データインフォメーションの `note` が 1 のときだけ書きます。`note` と `Data2` の有無が食い違うとき、値が範囲外のとき、識別子が 4 バイトでないときは Exception を投げます。
+  - 変更しないで build すると、元の入力とバイト単位で一致します。
 - `noteTable` は音程の値から音名 (`A`, `A+`, ... , `n/a`) を引く表です。
 - 識別子が `melo` でない、ファイル長がヘッダと合わない、`OffsetToTrack` が 3 より小さいとき、`parse()` は Exception を投げます。データが途中で切れているときは IO_Bit_Exception です。mfidump.php はメッセージを STDERR に出し、終了コード 1 で終わります。
 
 # 既知の制限
 
-- 読み込みとダンプだけです。build はありません。
 - 拡張ステータスの中身 (テンポ、音色、音色編集 0xF0、ビブラート 0xF1、機種依存 0xFF など) は解釈せず、値をそのまま持ちます。
 - `vers` は 4 バイトの整数として読みます (中身が文字列 `0200` なら 808595504 と表示されます)。
 - データインフォメーションの `exst` は読むだけで、イベントの読み方には使いません。
