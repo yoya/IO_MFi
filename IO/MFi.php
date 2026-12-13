@@ -33,6 +33,13 @@ class IO_MFi {
         );
     
     function parse($mfidata) {
+        $this->headers = array();
+        $this->datainfos = array();
+        $this->tracks = array();
+        $this->_datainfoRanges = array();
+        $this->_trackRanges = array();
+        $this->_eventRanges = array();
+        $this->_trackRest = array();
         $reader = new IO_Bit();
         $reader->input($mfidata);
         $this->_bitio = $reader;
