@@ -385,5 +385,14 @@ check('mfirebuild broken: exit status', 1, $status);
 check('mfirebuild broken: message', "FileLength(142) is not real FileLength(40) - 8\n", $stderr);
 check('mfirebuild broken: no output', '', $stdout);
 
+// Reusing the parser must give the same output as parsing the second file alone.
+$used = new IO_MFi();
+$used->parse(file_get_contents(__DIR__.'/data/mfi1.mld'));
+$second = file_get_contents(__DIR__.'/data/mfi2.mld');
+$used->parse($second);
+$fresh = new IO_MFi();
+$fresh->parse($second);
+check('parse twice: second file only', $fresh->build(), $used->build());
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);

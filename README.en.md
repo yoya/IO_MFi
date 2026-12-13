@@ -128,7 +128,6 @@ time:96 voice:0 note:E length:48
 - `vers` is read as a 4-byte integer (the string `0200` is shown as 808595504).
 - The data information `exst` is read but not used when reading events.
 - Identifiers with a fixed size (`sorc`, `note`, `exst`, `vers`) are read with that size, without looking at `Length`.
-- Calling `parse()` twice on the same object appends to the arrays.
 
 # Test
 
